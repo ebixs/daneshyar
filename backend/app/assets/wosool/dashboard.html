@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ماشین وصول مطالبات · دانشیار</title>
+<script src="static/xlsx.full.min.js"></script>
+<script src="static/chart.umd.min.js"></script>
+<script src="static/html2canvas.min.js"></script>
+<script>
+/* ---- پل سامانه (D-113): تاریخچه روی سرور، احراز هویت با توکن همان کاربر ---- */
+window.RD = (function(){
+  const qs = new URLSearchParams(location.search);
+  const token = qs.get("token") || "";
+  const base = location.pathname.replace(/\/wosool\/dashboard.*$/, "");
+  function req(method, path, body){
+    const x = new XMLHttpRequest();
+    x.open(method, base + path, false);  // همگام، چون کد داشبورد تاریخچه را همگام می‌خواند
+    x.setRequestHeader("Authorization", "Bearer " + token);
+    if(body !== undefined) x.setRequestHeader("Content-Type", "application/json");
+    x.send(body === undefined ? null : JSON.stringify(body));
+    if(x.status >= 400){ let m = x.responseText; try{ m = JSON.parse(m).detail || m; }catch(e){} throw new Error(m); }
+    return x.responseText ? JSON.parse(x.responseText) : null;
+  }
+  return {
+    token, base, runId: qs.get("run"),
+    save(s){ req("POST", "/wosool/snapshots", {ts: s.ts, run_id: RD.currentRun || null, data: s}); },
+    load(){ return (req("GET", "/wosool/snapshots") || []).map(r => r.data).sort((a,b)=>a.ts-b.ts); },
+    clear(){ req("DELETE", "/wosool/snapshots"); },
+    currentRun: null,
+  };
+})();
+</script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&display=swap');
+
+:root{
+  --coral:#F0785A;
+  --coral-dark:#C85A3F;
+  --coral-soft:#FBE3DA;
+  --gold:#F0B400;
+  --gold-soft:#FCEDC2;
+  --blue:#0080C0;
+  --blue-soft:#DCEEF7;
+  --red:#E51A1A;
+  --red-soft:#FBDCDC;
+  --green:#2F9E6E;
+  --green-soft:#DFF3E9;
+  --ink:#2B211C;
+  --muted:#8A7A6E;
+  --paper:#FFF9F5;
+  --panel:#FFFFFF;
+  --line:#EEE0D6;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:'Vazirmatn',sans-serif;
+  min-height:100vh;
+}
+.wrap{max-width:1240px;margin:0 auto;padding:26px 22px 70px;}
+
+/* ---------- Header ---------- */
+.masthead{
+  display:flex;align-items:center;gap:18px;flex-wrap:wrap;
+  padding-bottom:20px;margin-bottom:22px;border-bottom:3px solid var(--coral);
+}
+.masthead img.logo{width:64px;height:64px;border-radius:50%;flex-shrink:0;}
+.masthead .titles{flex:1;min-width:220px;}
+.masthead .org{font-size:.82rem;color:var(--muted);font-weight:600;margin:0 0 2px;}
+.masthead h1{font-size:1.55rem;font-weight:800;margin:0;letter-spacing:-.01em;}
+.masthead .meta{text-align:left;font-size:.8rem;color:var(--muted);font-weight:500;}
+.masthead .meta strong{color:var(--ink);}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:22px;}
+.compare-group{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;}
+.compare-btn{border:none;background:transparent;font-family:inherit;font-size:.8rem;font-weight:600;color:var(--muted);padding:7px 14px;border-radius:7px;cursor:pointer;}
+.compare-btn.active{background:var(--coral);color:#fff;}
+.actions{display:flex;gap:8px;}
+.btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-family:inherit;font-weight:700;font-size:.83rem;padding:9px 16px;border-radius:9px;cursor:pointer;}
+.btn:hover{border-color:var(--coral);}
+.btn.primary{background:var(--coral);border-color:var(--coral);color:#fff;}
+.btn.primary:hover{background:var(--coral-dark);border-color:var(--coral-dark);}
+#fileInput,#restoreInput{display:none;}
+
+/* ---------- Upload empty state ---------- */
+#uploadStage{
+  border:1.5px dashed var(--line);border-radius:16px;padding:60px 24px;text-align:center;background:var(--panel);
+}
+#uploadStage.drag{border-color:var(--coral);background:var(--coral-soft);}
+#uploadStage h2{font-size:1.2rem;margin:0 0 8px;font-weight:800;}
+#uploadStage p{color:var(--muted);font-size:.9rem;margin:0 0 22px;line-height:1.9;}
+#uploadStage code{background:var(--gold-soft);border-radius:5px;padding:1px 7px;font-size:.82rem;}
+#errorBox{display:none;background:var(--red-soft);border:1px solid var(--red);color:#8a1414;border-radius:10px;padding:14px 18px;font-size:.85rem;margin-top:16px;line-height:1.8;}
+
+/* ---------- Hero ledger ---------- */
+.hero-row{display:flex;gap:18px;margin-bottom:20px;flex-wrap:wrap;}
+.hero-row .hero{margin-bottom:0;flex:2.2;min-width:320px;}
+.hero-red{
+  flex:1;min-width:220px;background:#3a1414;border:2px solid var(--red);border-radius:18px;
+  padding:22px 24px;color:#fff;display:flex;flex-direction:column;justify-content:center;
+}
+.hero-red .lbl{font-size:.8rem;opacity:.85;margin-bottom:8px;line-height:1.7;}
+.hero-red .num{font-size:1.9rem;font-weight:900;color:#ff8f8f;font-variant-numeric:tabular-nums;line-height:1;}
+.hero-red .cnt{font-size:.85rem;opacity:.85;margin-top:8px;}
+.hero{
+  background:var(--coral);border-radius:18px;padding:26px 30px;margin-bottom:20px;color:#fff;
+  display:flex;flex-wrap:wrap;gap:26px;align-items:center;
+}
+.hero .main-figure{flex:1;min-width:240px;}
+.hero .main-figure .lbl{font-size:.85rem;opacity:.92;font-weight:600;margin-bottom:6px;}
+.hero .main-figure .num{font-size:2.6rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;}
+.hero .delta{display:inline-flex;align-items:center;gap:5px;margin-top:10px;font-size:.85rem;font-weight:700;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:20px;}
+.hero .delta.up{color:#fff;}
+.hero .delta.down{color:#2b211c;background:var(--gold-soft);}
+.hero .side-stats{display:flex;gap:26px;flex-wrap:wrap;}
+.hero .side-stats .cell{text-align:center;min-width:90px;}
+.hero .side-stats .cell .n{font-size:1.5rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.hero .side-stats .cell .l{font-size:.74rem;opacity:.9;margin-top:3px;}
+
+/* ---------- Panels ---------- */
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-bottom:18px;}
+@media(max-width:900px){.grid2{grid-template-columns:1fr;}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:18px;}
+.panel h3{margin:0 0 3px;font-size:1rem;font-weight:800;}
+.panel .sub{color:var(--muted);font-size:.78rem;margin:0 0 16px;}
+.chart-box{position:relative;height:240px;}
+.chart-box.tall{height:270px;}
+.chart-empty{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  color:var(--muted);font-size:.85rem;padding:20px;background:var(--panel);
+}
+
+/* ---------- Portfolio breakdown ---------- */
+.rep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;}
+.rep-card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;border-inline-start:4px solid var(--muted);}
+.rep-card .name{font-weight:700;font-size:.88rem;margin-bottom:6px;}
+.rep-card .amt{font-size:1.15rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.rep-card .cnt{font-size:.78rem;color:var(--muted);margin-top:2px;}
+.rep-card .pct{font-size:.72rem;color:var(--muted);margin-top:6px;}
+
+/* ---------- Coach table ---------- */
+.table-scroll{max-height:460px;overflow:auto;border-radius:12px;}
+table{width:100%;border-collapse:collapse;font-size:.83rem;}
+thead th{position:sticky;top:0;background:var(--gold-soft);text-align:right;padding:11px 14px;font-weight:700;font-size:.78rem;border-bottom:1px solid var(--line);white-space:nowrap;}
+tbody td{padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums;}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover{background:var(--paper);}
+.badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.72rem;font-weight:700;}
+.badge.good{background:var(--green-soft);color:#1c6b48;}
+.badge.warn{background:var(--gold-soft);color:#8a6300;}
+.badge.bad{background:var(--red-soft);color:#8a1414;}
+.badge.pending{background:var(--blue-soft);color:#0a5a86;}
+.risk-dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-inline-end:4px;}
+
+.hidden{display:none !important;}
+.confirm-overlay{
+  position:fixed;inset:0;background:rgba(43,33,28,.55);z-index:1000;
+  display:flex;align-items:center;justify-content:center;padding:20px;
+}
+.confirm-box{background:var(--panel);border-radius:16px;padding:26px 28px;max-width:420px;box-shadow:0 20px 50px rgba(0,0,0,.25);}
+.confirm-box p{margin:0 0 20px;font-size:.9rem;line-height:1.9;}
+.confirm-actions{display:flex;gap:10px;justify-content:flex-end;}
+.nr-kpi.red-kpi{background:var(--red-soft);border-color:var(--red);}
+.red-panel{border-color:var(--red);border-width:1.5px;}
+
+/* ---------------- non-red analysis ---------------- */
+.nr-kpis{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:20px;}
+.nr-kpi{flex:1;min-width:160px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 18px;}
+.nr-kpi.high{border-color:var(--red);background:var(--red-soft);}
+.nr-kpi .l{font-size:.78rem;color:var(--muted);margin-bottom:6px;}
+.nr-kpi .v{font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.risk-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+@media(max-width:760px){.risk-tiers{grid-template-columns:1fr;}}
+.risk-tier{text-align:center;border:1px solid var(--line);border-radius:14px;padding:18px 12px;}
+.donut-wrap{position:relative;width:120px;height:120px;margin:0 auto 12px;}
+.donut-wrap canvas{width:100% !important;height:100% !important;}
+.donut-pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:1.15rem;font-weight:800;}
+.risk-tier .lbl{font-weight:700;font-size:.88rem;margin-bottom:4px;}
+.risk-tier .cnt{font-size:.8rem;color:var(--muted);}
+.risk-tier .amt{font-size:.8rem;color:var(--ink);font-weight:600;margin-top:4px;}
+
+/* ---------------- period changes ---------------- */
+.period-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
+@media(max-width:760px){.period-grid{grid-template-columns:1fr;}}
+.period-cell{border-radius:12px;padding:16px 18px;text-align:center;border:1px solid var(--line);}
+.period-cell.new{background:var(--blue-soft);}
+.period-cell.resolved{background:var(--green-soft);}
+.period-cell.net{background:var(--gold-soft);}
+.period-lbl{font-size:.8rem;color:var(--muted);margin-bottom:6px;}
+.period-num{font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums;}
+.period-amt{font-size:.78rem;color:var(--muted);margin-top:4px;}
+
+/* ---------------- coach rank list ---------------- */
+.rank-row{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line);font-size:.85rem;flex-wrap:wrap;}
+.rank-row:last-child{border-bottom:none;}
+.rank-num{width:22px;height:22px;border-radius:50%;background:var(--coral);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:800;flex-shrink:0;}
+.rank-name{font-weight:700;min-width:90px;}
+.rank-detail{color:var(--muted);font-size:.78rem;margin-inline-start:auto;}
+.rank-arrow{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:10px;}
+.rank-arrow.up{color:#1c6b48;background:var(--green-soft);}
+.rank-arrow.down{color:#8a1414;background:var(--red-soft);}
+.rank-arrow.same{color:var(--muted);background:var(--paper);}
+.rank-arrow.new{color:#0a5a86;background:var(--blue-soft);}
+
+/* ---------- Footer signature ---------- */
+.app-footer{
+  margin-top:34px;padding-top:18px;border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;
+  font-size:.76rem;color:var(--muted);
+}
+.app-footer .sig{font-weight:600;}
+
+/* ---------- Print ---------- */
+@media print{
+  body{background:#fff;}
+  .no-print{display:none !important;}
+  .wrap{max-width:100%;padding:0;}
+  .hero{background:#fff !important;color:var(--ink) !important;border:2px solid var(--coral);}
+  .hero .delta{background:var(--gold-soft) !important;color:var(--ink) !important;}
+  .panel{break-inside:avoid;border:1px solid #ccc;}
+  .grid2{grid-template-columns:1fr 1fr;}
+  @page{size:A4 landscape;margin:12mm;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <img class="logo" src="data:image/jpeg;base64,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" alt="لوگو">
+    <div class="titles">
+      <p class="org">موسسه دانشیار</p>
+      <h1>ماشین وصول مطالبات</h1>
+    </div>
+    <div class="meta no-print" id="reportMeta"></div>
+  </div>
+
+  <div class="topbar no-print">
+    <div class="compare-group" id="compareGroup">
+      <button class="compare-btn active" data-cmp="prev">آپلود قبلی</button>
+      <button class="compare-btn" data-cmp="week">هفته پیش</button>
+      <button class="compare-btn" data-cmp="month">ماه پیش</button>
+    </div>
+    <div class="actions">
+      <button class="btn" id="backupBtn">پشتیبان‌گیری تاریخچه</button>
+      <button class="btn" id="restoreBtn">بازیابی پشتیبان</button>
+      <input type="file" id="restoreInput" accept=".json">
+      <button class="btn" id="clearHistoryBtn" style="color:#8a1414;">پاک‌سازی کامل تاریخچه</button>
+      <button class="btn" id="pngBtn">خروجی PNG</button>
+      <button class="btn" id="printBtn">چاپ گزارش</button>
+      <button class="btn primary" id="pickFileBtn">بارگذاری فایل جدید</button>
+      <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xltx,.xltm">
+    </div>
+  </div>
+
+  <div id="errorBox"></div>
+
+  <div id="confirmBox" class="hidden confirm-overlay">
+    <div class="confirm-box">
+      <p id="confirmMsg"></p>
+      <div class="confirm-actions">
+        <button class="btn" id="confirmNo">انصراف</button>
+        <button class="btn primary" id="confirmYes" style="background:var(--red);border-color:var(--red);">تأیید و پاک‌سازی</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="uploadStage">
+    <h2>فایل main_sheet_ebi را بارگذاری کنید</h2>
+    <p>هر بار که فایل خروجی موتور وصول را بارگذاری کنید، یک عکس فوری از وضعیت همان لحظه (بر اساس تاریخ واقعی سیستم شما) ذخیره می‌شود تا بشود روند واقعی هفته‌به‌هفته را دید.<br>داده‌ها فقط در همین مرورگر ذخیره می‌شوند.</p>
+    <button class="btn primary" id="pickFileBtn2">انتخاب فایل Excel</button>
+  </div>
+
+  <div id="dashStage" class="hidden">
+
+    <div class="hero-row">
+      <div class="hero">
+        <div class="main-figure">
+          <div class="lbl">کل مطالبات قابل پیگیری (غیرقرمز)</div>
+          <div class="num" id="heroTotal">—</div>
+          <div class="delta" id="heroDelta"></div>
+        </div>
+        <div class="side-stats">
+          <div class="cell"><div class="n" id="heroCount">—</div><div class="l">پرونده قابل پیگیری</div></div>
+          <div class="cell"><div class="n" id="heroRep">—</div><div class="l">اعضای نمایندگی</div></div>
+          <div class="cell"><div class="n" id="heroNormal">—</div><div class="l">عادی</div></div>
+        </div>
+      </div>
+      <div class="hero-red">
+        <div class="lbl">بدهی قرمز (جدا از آمار عادی، فقط با اصلاح دستی تغییر می‌کند)</div>
+        <div class="num" id="heroRedAmount">—</div>
+        <div class="cnt"><span id="heroRed">—</span> پرونده قرمز</div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h3>روند مطالبات قابل‌پیگیری بر اساس تاریخ سررسید</h3>
+        <p class="sub">حجم و مبلغ اقساط جاری به تفکیک ماه سررسید — بدون احتساب قرمزها</p>
+        <div class="chart-box tall"><canvas id="dueTrendChart"></canvas><div class="chart-empty hidden" id="dueTrendChart_empty"></div></div>
+      </div>
+      <div class="panel">
+        <h3>روند واقعی در طول زمان</h3>
+        <p class="sub">بر اساس تاریخ هر بار که گزارش را بارگذاری کرده‌اید</p>
+        <div class="chart-box tall"><canvas id="historyChart"></canvas><div class="chart-empty hidden" id="historyChart_empty"></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>ترکیب پرتفوی</h3>
+      <p class="sub">هر نمایندگی جدا از وضعیت قرمز و عادی نمایش داده می‌شود</p>
+      <div class="grid2" style="margin-bottom:0;">
+        <div class="chart-box"><canvas id="portfolioChart"></canvas></div>
+        <div class="rep-grid" id="repGrid"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>دسته‌بندی ریسک (غیرقرمز)</h3>
+      <p class="sub">دانشجویانی که هنوز باید فعالانه پیگیری شوند، بر اساس تعداد قسط معوق</p>
+      <div class="nr-kpis">
+        <div class="nr-kpi"><div class="l">کل بدهی غیرقرمز</div><div class="v" id="nrTotalAmount">—</div></div>
+        <div class="nr-kpi"><div class="l">دانشجویان غیرقرمز</div><div class="v" id="nrTotalCount">—</div></div>
+        <div class="nr-kpi high"><div class="l">بدهی پرریسک</div><div class="v" id="nrHighAmount">—</div></div>
+      </div>
+      <div class="risk-tiers">
+        <div class="risk-tier">
+          <div class="donut-wrap"><canvas id="riskDonut_normal"></canvas><div class="donut-pct" id="riskPct_normal">—</div></div>
+          <div class="lbl" id="riskLbl_normal"></div>
+          <div class="cnt" id="riskCnt_normal"></div>
+          <div class="amt" id="riskAmt_normal"></div>
+        </div>
+        <div class="risk-tier">
+          <div class="donut-wrap"><canvas id="riskDonut_medium"></canvas><div class="donut-pct" id="riskPct_medium">—</div></div>
+          <div class="lbl" id="riskLbl_medium"></div>
+          <div class="cnt" id="riskCnt_medium"></div>
+          <div class="amt" id="riskAmt_medium"></div>
+        </div>
+        <div class="risk-tier">
+          <div class="donut-wrap"><canvas id="riskDonut_high"></canvas><div class="donut-pct" id="riskPct_high">—</div></div>
+          <div class="lbl" id="riskLbl_high"></div>
+          <div class="cnt" id="riskCnt_high"></div>
+          <div class="amt" id="riskAmt_high"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel red-panel">
+      <h3>پرونده‌های قرمز</h3>
+      <p class="sub">کاملاً مجزا از آمار عادی — فقط با اصلاح دستی در ebi از این وضعیت خارج می‌شوند</p>
+      <div class="nr-kpis">
+        <div class="nr-kpi red-kpi"><div class="l">جمع بدهی قرمز</div><div class="v" id="redTotalAmount">—</div></div>
+        <div class="nr-kpi red-kpi"><div class="l">تعداد پرونده قرمز</div><div class="v" id="redTotalCount">—</div></div>
+        <div class="nr-kpi red-kpi"><div class="l">سهم از کل مطالبات</div><div class="v" id="redSharePct">—</div></div>
+      </div>
+      <h3 style="margin-top:20px;font-size:.92rem;">روند سررسید مبالغ قرمز</h3>
+      <div class="chart-box"><canvas id="redDueTrendChart"></canvas><div class="chart-empty hidden" id="redDueTrendChart_empty"></div></div>
+      <h3 style="margin-top:20px;font-size:.92rem;">۵ پرونده قرمز با بیشترین بدهی</h3>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>نام و نام‌خانوادگی</th><th>جمع بدهی</th><th>تعداد قسط</th></tr></thead>
+          <tbody id="redDebtorsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>پرونده‌های جدید و حل‌شده این دوره</h3>
+      <p class="sub">مقایسه با بازه انتخاب‌شده در بالای صفحه</p>
+      <div class="period-grid" id="periodChangesBox"></div>
+    </div>
+
+    <div class="panel">
+      <h3>رتبه‌بندی کارشناسان</h3>
+      <p class="sub">بر اساس مبلغ مدیریت‌شده، با تغییر رتبه نسبت به دوره قبل</p>
+      <div class="chart-box tall" style="margin-bottom:14px;"><canvas id="coachBarChart"></canvas></div>
+      <div id="coachRankList"></div>
+    </div>
+
+    <div class="panel">
+      <h3>عملکرد تفصیلی کارشناسان</h3>
+      <p class="sub">حجم پرونده، مبلغ، توزیع ریسک قسط معوق، و نرخ وصول نسبت به بازه انتخابی</p>
+      <div class="table-scroll">
+        <table>
+          <thead id="coachHead"></thead>
+          <tbody id="coachBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>۱۰ بدهکار برتر (غیرقرمز)</h3>
+      <p class="sub">بیشترین مبلغ معوق فعلی در بین پرونده‌های قابل پیگیری — قرمزها در بخش «پرونده‌های قرمز» جدا آمده‌اند</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>نام و نام‌خانوادگی</th><th>جمع بدهی</th><th>تعداد قسط</th><th>وضعیت / کارشناس</th></tr></thead>
+          <tbody id="debtorsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="app-footer">
+      <span>example.com · موسسه دانشیار</span>
+      <span class="sig">توسعه‌دهنده: ابراهیم سلیمی</span>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const MASTER_COLS = ["term","telephone","date","price_of_mounth","state","name_family","status","coach","counter"];
+const REP_PALETTE = ["#0080C0","#F0B400","#2F9E6E","#8B5FBF","#5C6B7A","#C85A3F","#1F8FA3","#B0862E"];
+
+let CURRENT_SNAPSHOT = null;   // aggregated stats for the just-parsed file
+let CURRENT_ROWS = null;       // raw rows of the just-parsed file (for due-date trend)
+let ALL_SNAPSHOTS = [];        // all snapshots from storage, sorted by time ascending
+let COMPARE_MODE = "prev";
+let dueTrendChartRef=null, historyChartRef=null, portfolioChartRef=null;
+let coachBarChartRef=null, redDueTrendChartRef=null;
+let riskDonutRefs = {normal:null, medium:null, high:null};
+
+/* ---------------- normalization helpers ---------------- */
+function cleanText(v){ return (v===null||v===undefined) ? "" : String(v).trim(); }
+const PERSIAN_DIGITS="۰۱۲۳۴۵۶۷۸۹", ARABIC_DIGITS="٠١٢٣٤٥٦٧٨٩";
+function toAsciiDigits(s){
+  return s.replace(/[۰-۹]/g,d=>String(PERSIAN_DIGITS.indexOf(d))).replace(/[٠-٩]/g,d=>String(ARABIC_DIGITS.indexOf(d)));
+}
+function toNum(v){
+  if(v===null||v===undefined||v==="") return NaN;
+  if(v instanceof Date) return NaN;
+  if(typeof v==="number") return isNaN(v)?NaN:v;
+  let s = toAsciiDigits(String(v)).trim().replace(/,/g,"").replace(/[^\d.\-]/g,"");
+  if(s===""||s==="-"||s===".") return NaN;
+  const n = parseFloat(s);
+  return isNaN(n)?NaN:n;
+}
+function normalizeTerm(v){ const n=toNum(v); return isNaN(n)?0:Math.trunc(n); }
+function excelSerialToDate(n){
+  if(typeof n!=="number"||isNaN(n)||n<20000||n>60000) return null;
+  const d = new Date(Math.round((n-25569)*86400*1000));
+  return isNaN(d)?null:d;
+}
+function asDate(v){
+  if(v instanceof Date && !isNaN(v)) return v;
+  if(typeof v==="number") return excelSerialToDate(v);
+  return null;
+}
+function extractJalaliMonth(v){
+  if(v===null||v===undefined) return null;
+  if(typeof v!=="string" && typeof v!=="number") return null;
+  const s = toAsciiDigits(String(v)).trim();
+  const m = s.match(/^(\d{3,4})[\/\-](\d{1,2})[\/\-]\d{1,2}$/);
+  if(!m) return null;
+  return m[1]+"/"+m[2].padStart(2,"0");
+}
+function fmtNum(n){ return Math.round(n).toLocaleString("en-US"); }
+function fmtAmount(n){
+  if(n>=1e9) return (n/1e9).toLocaleString("en-US",{maximumFractionDigits:1})+" میلیارد ریال";
+  if(n>=1e7) return (n/1e7).toLocaleString("en-US",{maximumFractionDigits:1})+" میلیون تومان";
+  return fmtNum(n)+" ریال";
+}
+const JALALI_MONTHS = ["فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"];
+function monthLabel(key){
+  // key is either "YYYY/MM" (jalali text) or "YYYY-MM" (gregorian fallback)
+  const parts = key.includes("/") ? key.split("/") : key.split("-");
+  const mi = parseInt(parts[1],10)-1;
+  const yy = parts[0].slice(-2);
+  if(key.includes("/") && JALALI_MONTHS[mi]) return JALALI_MONTHS[mi]+" "+yy;
+  return key;
+}
+
+/* ---------------- reading the sheet (robust, cell-by-cell — no reliance on sheet_to_json's implicit range behavior) ---------------- */
+function findHeaderRow(sheet){
+  if(!sheet["!ref"]) return 0;
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  for(let r=range.s.r; r<=Math.min(range.s.r+4,range.e.r); r++){
+    for(let c=range.s.c;c<=range.e.c;c++){
+      const cell = sheet[XLSX.utils.encode_cell({r,c})];
+      if(cell && cell.v!==undefined && String(cell.v).trim().toLowerCase()==="term") return r;
+    }
+  }
+  return range.s.r;
+}
+function loadEbiRows(sheet){
+  if(!sheet["!ref"]) return [];
+  const range = XLSX.utils.decode_range(sheet["!ref"]);
+  const headerRowIdx = findHeaderRow(sheet);
+
+  const colOf = {}; // normalized MASTER_COLS name -> column index
+  for(let c=range.s.c;c<=range.e.c;c++){
+    const cell = sheet[XLSX.utils.encode_cell({r:headerRowIdx,c})];
+    if(!cell || cell.v===undefined) continue;
+    const norm = String(cell.v).trim().toLowerCase();
+    if(MASTER_COLS.includes(norm) && !(norm in colOf)) colOf[norm] = c;
+  }
+
+  const rows = [];
+  for(let r=headerRowIdx+1; r<=range.e.r; r++){
+    const row = {};
+    let hasAny = false;
+    MASTER_COLS.forEach(name=>{
+      const c = colOf[name];
+      if(c===undefined){ row[name]=null; return; }
+      const cell = sheet[XLSX.utils.encode_cell({r,c})];
+      const v = (cell && cell.v!==undefined) ? cell.v : null;
+      row[name] = v;
+      if(v!==null) hasAny = true;
+    });
+    if(!hasAny) continue;
+    row.term = normalizeTerm(row.term);
+    row._status = cleanText(row.status);
+    row._coach = cleanText(row.coach);
+    rows.push(row);
+  }
+  return rows.filter(r=>r.term>0);
+}
+
+/* ---------------- status bucket ---------------- */
+function statusBucket(status){
+  const s = cleanText(status);
+  if(s==="قرمز") return {kind:"red", name:"قرمز"};
+  if(s==="") return {kind:"normal", name:"عادی"};
+  return {kind:"rep", name:s};
+}
+
+/* ---------------- build aggregated snapshot from raw rows ---------------- */
+const UNKNOWN_COACH = "کارشناس نامشخص";
+const KIND_PRIORITY = {red:3, rep:2, normal:1};
+
+function buildSnapshot(rows){
+  let totalAmount=0, totalCount=rows.length;
+  const statusAgg = {};   // statusName -> {count, amount, kind}
+  const coachAgg = {};    // coachName (incl. "کارشناس نامشخص") -> {count, amount, terms:[], personCounts:{}} — قرمزها اینجا نیستند
+  const people = {};      // name_family -> {count, amount, kind, statusName, coach}
+  const termAmounts = {}; // term -> amount (برای محاسبه پرونده‌های جدید/حل‌شده بین دو عکس‌فوری)
+
+  rows.forEach(r=>{
+    const price = toNum(r.price_of_mounth); const amt = isNaN(price)?0:price;
+    totalAmount += amt;
+    termAmounts[r.term] = amt;
+
+    const b = statusBucket(r.status);
+    if(!statusAgg[b.name]) statusAgg[b.name] = {count:0, amount:0, kind:b.kind};
+    statusAgg[b.name].count++; statusAgg[b.name].amount += amt;
+
+    const coachRaw = cleanText(r.coach);
+    const person = cleanText(r.name_family) || ("term:"+r.term);
+
+    if(!people[person]) people[person] = {count:0, amount:0, kind:b.kind, statusName:b.name, coach:coachRaw};
+    const p = people[person];
+    p.count++; p.amount += amt;
+    if(KIND_PRIORITY[b.kind] > KIND_PRIORITY[p.kind]){ p.kind=b.kind; p.statusName=b.name; }
+    if(!p.coach && coachRaw) p.coach = coachRaw;
+
+    // قرمزها هرگز وارد لیست تماس کارشناسان نمی‌شوند
+    if(b.kind !== "red"){
+      const coachKey = coachRaw || UNKNOWN_COACH;
+      if(!coachAgg[coachKey]) coachAgg[coachKey] = {count:0, amount:0, terms:[], personCounts:{}};
+      const c = coachAgg[coachKey];
+      c.count++; c.amount += amt; c.terms.push(r.term);
+      c.personCounts[person] = (c.personCounts[person]||0)+1;
+    }
+  });
+
+  Object.values(coachAgg).forEach(c=>{
+    c.riskBuckets = {1:0,2:0,3:0,4:0};
+    Object.values(c.personCounts).forEach(n=>{ c.riskBuckets[n>=4?4:n]++; });
+    delete c.personCounts;
+  });
+
+  const riskBuckets = {1:0,2:0,3:0,4:0};
+  Object.values(people).forEach(p=>{ riskBuckets[p.count>=4?4:p.count]++; });
+
+  return {
+    ts: Date.now(),
+    totalAmount, totalCount,
+    statusAgg, coachAgg, riskBuckets, people, termAmounts
+  };
+}
+
+/* ---------------- storage (plain browser localStorage — works standalone, offline, no Claude-only APIs) ---------------- */
+function saveSnapshot(snapshot){
+  try{ RD.save(snapshot); return; }catch(e){ showError("ذخیره‌ی تاریخچه روی سرور ناموفق بود: " + e.message); return; }
+  try{
+    localStorage.setItem("wosool_snapshot:"+snapshot.ts, JSON.stringify(snapshot));
+  }catch(e){
+    showError("ذخیره‌سازی تاریخچه در مرورگر ناموفق بود (حافظه پر است؟). گزارش فعلی نمایش داده می‌شود ولی ذخیره نشد.");
+  }
+}
+function loadAllSnapshots(){
+  try{ return RD.load(); }catch(e){ showError("خواندن تاریخچه از سرور ناموفق بود: " + e.message); return []; }
+  const items = [];
+  for(let i=0;i<localStorage.length;i++){
+    const key = localStorage.key(i);
+    if(!key || !key.startsWith("wosool_snapshot:")) continue;
+    try{ items.push(JSON.parse(localStorage.getItem(key))); }catch(e){ /* skip corrupt entry */ }
+  }
+  return items.sort((a,b)=>a.ts-b.ts);
+}
+/* ---------------- universal file save: works both inside Claude's published preview (via the
+   downloads capability — raw <a download> clicks are blocked there) and as a plain standalone
+   local HTML file (where window.claude does not exist, so we fall back to <a download>) ---------------- */
+async function saveFile(filename, blob){
+  if(typeof window.claude !== "undefined" && window.claude && typeof window.claude.use === "function"){
+    try{
+      const downloads = await window.claude.use("downloads");
+      if(downloads){
+        const res = await downloads.save({filename, data: blob});
+        return res && res.status;
+      }
+    }catch(e){
+      if(e && e.code === "declined") return null; // viewer said no — not an error
+      // any other capability failure: fall through to the plain browser method below
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  return "saved";
+}
+
+function exportHistoryBackup(){
+  const payload = JSON.stringify({exported_at:Date.now(), snapshots:ALL_SNAPSHOTS}, null, 2);
+  const blob = new Blob([payload], {type:"application/json"});
+  saveFile("پشتیبان-تاریخچه-وصول-"+new Date().toISOString().slice(0,10)+".json", blob)
+    .catch(err=>showError("خطا در ذخیره پشتیبان: "+err.message));
+}
+function importHistoryBackup(file){
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    try{
+      const parsed = JSON.parse(e.target.result);
+      const snaps = Array.isArray(parsed) ? parsed : parsed.snapshots;
+      if(!Array.isArray(snaps)) throw new Error("فرمت فایل پشتیبان معتبر نیست.");
+      snaps.forEach(s=>{ if(s && s.ts) saveSnapshot(s); });
+      ALL_SNAPSHOTS = loadAllSnapshots();
+      if(ALL_SNAPSHOTS.length) render();
+    }catch(err){
+      showError("خطا در بازیابی پشتیبان: "+err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ---------------- comparison ---------------- */
+function findComparisonSnapshot(mode){
+  if(ALL_SNAPSHOTS.length<2) return null;
+  const current = ALL_SNAPSHOTS[ALL_SNAPSHOTS.length-1];
+  const list = ALL_SNAPSHOTS.slice(0,-1);
+  if(mode==="prev") return list[list.length-1];
+  const targetMs = mode==="week" ? 7*86400*1000 : 30*86400*1000;
+  const targetTs = current.ts - targetMs;
+  let best=null, bestDiff=Infinity;
+  list.forEach(s=>{
+    const diff = Math.abs(s.ts - targetTs);
+    if(diff < bestDiff){ bestDiff=diff; best=s; }
+  });
+  return best;
+}
+
+/* ---------------- rendering ---------------- */
+function render(){
+  const snap = ALL_SNAPSHOTS[ALL_SNAPSHOTS.length-1];
+  document.getElementById("uploadStage").classList.add("hidden");
+  document.getElementById("dashStage").classList.remove("hidden");
+
+  const reportDate = new Date(snap.ts);
+  document.getElementById("reportMeta").innerHTML =
+    "تاریخ گزارش: <strong>"+reportDate.toLocaleDateString("fa-IR")+" "+reportDate.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})+"</strong>";
+
+  renderHero(snap);
+  renderTrendChart("dueTrendChart", CURRENT_ROWS.filter(r=>statusBucket(r.status).kind!=="red"), ref=>dueTrendChartRef=ref, dueTrendChartRef);
+  renderHistoryChart();
+  renderPortfolio(snap);
+  renderNonRedStats(snap);
+  renderRedStats(snap);
+  renderRedTrend(CURRENT_ROWS);
+  renderPeriodChanges(snap);
+  renderCoachBarChart(snap);
+  renderCoachTable(snap);
+  renderTopDebtors(snap);
+}
+
+function nonRedAmountOf(snap){
+  const red = snap.statusAgg["قرمز"] || {count:0, amount:0};
+  return {amount: snap.totalAmount - red.amount, count: snap.totalCount - red.count, redAmount: red.amount, redCount: red.count};
+}
+
+function renderHero(snap){
+  const split = nonRedAmountOf(snap);
+  document.getElementById("heroTotal").textContent = fmtAmount(split.amount);
+  document.getElementById("heroCount").textContent = fmtNum(split.count);
+  document.getElementById("heroRedAmount").textContent = fmtAmount(split.redAmount);
+  document.getElementById("heroRed").textContent = fmtNum(split.redCount);
+
+  let repCount=0, normalCount=0;
+  Object.entries(snap.statusAgg).forEach(([name,v])=>{
+    if(v.kind==="rep") repCount += v.count;
+    if(v.kind==="normal") normalCount += v.count;
+  });
+  document.getElementById("heroRep").textContent = fmtNum(repCount);
+  document.getElementById("heroNormal").textContent = fmtNum(normalCount);
+
+  const cmp = findComparisonSnapshot(COMPARE_MODE);
+  const deltaBox = document.getElementById("heroDelta");
+  if(!cmp){
+    deltaBox.textContent = "هنوز داده‌ی کافی برای مقایسه نیست";
+    deltaBox.className = "delta";
+  } else {
+    const cmpSplit = nonRedAmountOf(cmp);
+    const diff = split.amount - cmpSplit.amount;
+    const pct = cmpSplit.amount ? (diff/cmpSplit.amount*100) : 0;
+    const up = diff >= 0;
+    deltaBox.className = "delta " + (up ? "up":"down");
+    deltaBox.textContent = (up?"▲ ":"▼ ") + Math.abs(pct).toFixed(1) + "٪ نسبت به " +
+      (COMPARE_MODE==="prev"?"آپلود قبلی":COMPARE_MODE==="week"?"هفته پیش":"ماه پیش");
+  }
+}
+
+function setChartEmpty(canvasId, message){
+  const canvas = document.getElementById(canvasId);
+  const empty = document.getElementById(canvasId+"_empty");
+  if(canvas) canvas.classList.add("hidden");
+  if(empty){ empty.textContent = message; empty.classList.remove("hidden"); }
+}
+function clearChartEmpty(canvasId){
+  const canvas = document.getElementById(canvasId);
+  const empty = document.getElementById(canvasId+"_empty");
+  if(canvas) canvas.classList.remove("hidden");
+  if(empty) empty.classList.add("hidden");
+}
+
+function renderTrendChart(canvasId, rows, chartRefSetter, existingRef){
+  const map = new Map();
+  rows.forEach(r=>{
+    const d = asDate(r.date);
+    let key = d ? (d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")) : extractJalaliMonth(r.date);
+    if(!key) return;
+    const price = toNum(r.price_of_mounth); const amt = isNaN(price)?0:price;
+    if(!map.has(key)) map.set(key, {count:0, amount:0});
+    const o = map.get(key); o.count++; o.amount += amt;
+  });
+  const keys = [...map.keys()].sort();
+  const counts = keys.map(k=>map.get(k).count);
+  const amounts = keys.map(k=>map.get(k).amount);
+  const labels = keys.map(monthLabel);
+
+  if(existingRef) existingRef.destroy();
+  if(keys.length===0){
+    setChartEmpty(canvasId, "داده تاریخ معتبری یافت نشد");
+    return null;
+  }
+  clearChartEmpty(canvasId);
+  const canvas = document.getElementById(canvasId);
+  const ref = new Chart(canvas, {
+    data:{
+      labels,
+      datasets:[
+        {type:"bar", label:"تعداد قسط", data:counts, backgroundColor:"#F0B400", yAxisID:"y", order:2, borderRadius:4},
+        {type:"line", label:"جمع مبلغ", data:amounts, borderColor:"#F0785A", backgroundColor:"rgba(240,120,90,.12)", fill:true, tension:.3, yAxisID:"y1", order:1, pointRadius:3}
+      ]
+    },
+    options:{
+      maintainAspectRatio:false,
+      plugins:{legend:{position:"bottom", labels:{font:{family:"Vazirmatn"}}}},
+      scales:{
+        x:{grid:{display:false}, ticks:{font:{family:"Vazirmatn"}}},
+        y:{position:"left", grid:{color:"#EEE0D6"}, ticks:{font:{family:"Vazirmatn"}}, title:{display:true,text:"تعداد",font:{family:"Vazirmatn"}}},
+        y1:{position:"right", grid:{display:false}, ticks:{font:{family:"Vazirmatn"}}, title:{display:true,text:"مبلغ",font:{family:"Vazirmatn"}}}
+      }
+    }
+  });
+  chartRefSetter(ref);
+  return ref;
+}
+
+function renderHistoryChart(){
+  const labels = ALL_SNAPSHOTS.map(s=>new Date(s.ts).toLocaleDateString("fa-IR"));
+  const amounts = ALL_SNAPSHOTS.map(s=>s.totalAmount);
+  if(historyChartRef) historyChartRef.destroy();
+  if(ALL_SNAPSHOTS.length<2){
+    setChartEmpty("historyChart", "با هر بار آپلود بعدی، این نمودار روند واقعی را نشان می‌دهد");
+    return;
+  }
+  clearChartEmpty("historyChart");
+  historyChartRef = new Chart(document.getElementById("historyChart"), {
+    type:"line",
+    data:{labels, datasets:[{data:amounts, borderColor:"#0080C0", backgroundColor:"rgba(0,128,192,.12)", fill:true, tension:.25, pointRadius:4, pointBackgroundColor:"#0080C0"}]},
+    options:{
+      maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{
+        x:{grid:{display:false}, ticks:{font:{family:"Vazirmatn"}}},
+        y:{grid:{color:"#EEE0D6"}, ticks:{font:{family:"Vazirmatn"}}}
+      }
+    }
+  });
+}
+
+function renderPortfolio(snap){
+  const entries = Object.entries(snap.statusAgg);
+  const labels = entries.map(([n])=>n);
+  const amounts = entries.map(([,v])=>v.amount);
+  const colors = entries.map(([n,v],i)=>{
+    if(v.kind==="red") return "#E51A1A";
+    if(v.kind==="normal") return "#2F9E6E";
+    return REP_PALETTE[i % REP_PALETTE.length];
+  });
+
+  if(portfolioChartRef) portfolioChartRef.destroy();
+  portfolioChartRef = new Chart(document.getElementById("portfolioChart"), {
+    type:"doughnut",
+    data:{labels, datasets:[{data:amounts, backgroundColor:colors, borderColor:"#fff", borderWidth:3}]},
+    options:{maintainAspectRatio:false, plugins:{legend:{position:"bottom", labels:{font:{family:"Vazirmatn"}, boxWidth:12}}}, cutout:"62%"}
+  });
+
+  const total = snap.totalAmount || 1;
+  const grid = document.getElementById("repGrid");
+  grid.innerHTML = entries
+    .sort((a,b)=>b[1].amount-a[1].amount)
+    .map(([name,v],i)=>{
+      const color = v.kind==="red" ? "#E51A1A" : v.kind==="normal" ? "#2F9E6E" : REP_PALETTE[i % REP_PALETTE.length];
+      return `<div class="rep-card" style="border-inline-start-color:${color}">
+        <div class="name">${name}</div>
+        <div class="amt">${fmtAmount(v.amount)}</div>
+        <div class="cnt">${fmtNum(v.count)} پرونده</div>
+        <div class="pct">${(v.amount/total*100).toFixed(1)}٪ از کل</div>
+      </div>`;
+    }).join("");
+}
+
+/* ---------------- non-red risk analysis ---------------- */
+function renderNonRedStats(snap){
+  const people = Object.values(snap.people).filter(p=>p.kind!=="red");
+  const totalCount = people.length;
+  const totalAmount = people.reduce((s,p)=>s+p.amount,0);
+
+  const tiers = {
+    normal:{label:"ریسک نرمال (۱ قسط)", count:0, amount:0, color:"#0080C0"},
+    medium:{label:"ریسک متوسط (۲ تا ۳ قسط)", count:0, amount:0, color:"#F0B400"},
+    high:{label:"ریسک بالا (۴+ قسط)", count:0, amount:0, color:"#E51A1A"}
+  };
+  people.forEach(p=>{
+    const tier = p.count===1 ? "normal" : (p.count<=3 ? "medium" : "high");
+    tiers[tier].count++; tiers[tier].amount += p.amount;
+  });
+
+  document.getElementById("nrTotalAmount").textContent = fmtAmount(totalAmount);
+  document.getElementById("nrTotalCount").textContent = fmtNum(totalCount);
+  document.getElementById("nrHighAmount").textContent = fmtAmount(tiers.high.amount);
+
+  Object.entries(tiers).forEach(([key,t])=>{
+    const pct = totalCount ? (t.count/totalCount*100) : 0;
+    if(riskDonutRefs[key]) riskDonutRefs[key].destroy();
+    riskDonutRefs[key] = new Chart(document.getElementById("riskDonut_"+key), {
+      type:"doughnut",
+      data:{datasets:[{data:[t.count, totalCount-t.count], backgroundColor:[t.color,"#EEE0D6"], borderWidth:0}]},
+      options:{maintainAspectRatio:false, cutout:"72%", plugins:{legend:{display:false}, tooltip:{enabled:false}}}
+    });
+    document.getElementById("riskPct_"+key).textContent = pct.toFixed(1)+"٪";
+    document.getElementById("riskPct_"+key).style.color = t.color;
+    document.getElementById("riskLbl_"+key).textContent = t.label;
+    document.getElementById("riskCnt_"+key).textContent = fmtNum(t.count)+" نفر";
+    document.getElementById("riskAmt_"+key).textContent = "بدهی: "+fmtAmount(t.amount);
+  });
+}
+function renderRedStats(snap){
+  const red = snap.statusAgg["قرمز"] || {count:0, amount:0};
+  const sharePct = snap.totalAmount ? (red.amount/snap.totalAmount*100) : 0;
+  document.getElementById("redTotalAmount").textContent = fmtAmount(red.amount);
+  document.getElementById("redTotalCount").textContent = fmtNum(red.count);
+  document.getElementById("redSharePct").textContent = sharePct.toFixed(1)+"٪";
+
+  const redPeople = Object.entries(snap.people).filter(([,p])=>p.kind==="red")
+    .sort((a,b)=>b[1].amount-a[1].amount).slice(0,5);
+  const body = document.getElementById("redDebtorsBody");
+  if(redPeople.length===0){
+    body.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">پرونده قرمزی یافت نشد</td></tr>`;
+  } else {
+    body.innerHTML = redPeople.map(([name,p],i)=>`<tr>
+      <td>${i+1}</td><td>${name}</td><td>${fmtAmount(p.amount)}</td><td>${fmtNum(p.count)}</td>
+    </tr>`).join("");
+  }
+}
+function renderRedTrend(rows){
+  renderTrendChart("redDueTrendChart", rows.filter(r=>statusBucket(r.status).kind==="red"),
+    ref=>redDueTrendChartRef=ref, redDueTrendChartRef);
+}
+function showReuploadPlaceholder(canvasId){
+  setChartEmpty(canvasId, "برای دیدن روند سررسید، همین فایل را دوباره بارگذاری کنید");
+}
+
+/* ---------------- new / resolved cases this period ---------------- */
+function renderPeriodChanges(snap){
+  const cmp = findComparisonSnapshot(COMPARE_MODE);
+  const box = document.getElementById("periodChangesBox");
+  if(!cmp){
+    box.innerHTML = '<div style="color:var(--muted);font-size:.85rem;text-align:center;padding:20px;">با دومین بارگذاری، این بخش پرونده‌های جدید و حل‌شده را نشان می‌دهد</div>';
+    return;
+  }
+  const curTerms = new Set(Object.keys(snap.termAmounts).map(Number));
+  const prevTerms = new Set(Object.keys(cmp.termAmounts).map(Number));
+
+  let newCount=0, newAmount=0, resolvedCount=0, resolvedAmount=0;
+  curTerms.forEach(t=>{ if(!prevTerms.has(t)){ newCount++; newAmount += snap.termAmounts[t]||0; } });
+  prevTerms.forEach(t=>{ if(!curTerms.has(t)){ resolvedCount++; resolvedAmount += cmp.termAmounts[t]||0; } });
+
+  box.innerHTML = `
+    <div class="period-cell new">
+      <div class="period-lbl">پرونده‌های جدید این دوره</div>
+      <div class="period-num">${fmtNum(newCount)}</div>
+      <div class="period-amt">${fmtAmount(newAmount)}</div>
+    </div>
+    <div class="period-cell resolved">
+      <div class="period-lbl">پرونده‌های حل‌شده این دوره</div>
+      <div class="period-num">${fmtNum(resolvedCount)}</div>
+      <div class="period-amt">${fmtAmount(resolvedAmount)}</div>
+    </div>
+    <div class="period-cell net">
+      <div class="period-lbl">تغییر خالص تعداد پرونده</div>
+      <div class="period-num">${newCount-resolvedCount>=0?"+":""}${fmtNum(newCount-resolvedCount)}</div>
+      <div class="period-amt">نسبت به ${COMPARE_MODE==="prev"?"آپلود قبلی":COMPARE_MODE==="week"?"هفته پیش":"ماه پیش"}</div>
+    </div>`;
+}
+
+/* ---------------- coach ranking bar chart with rank-change arrows ---------------- */
+function rankOf(snapshot){
+  return Object.entries(snapshot.coachAgg)
+    .sort((a,b)=>b[1].amount-a[1].amount)
+    .map(([name],i)=>({name, rank:i+1}));
+}
+function renderCoachBarChart(snap){
+  const cmp = findComparisonSnapshot(COMPARE_MODE);
+  const curRanks = rankOf(snap);
+  const prevRankMap = cmp ? new Map(rankOf(cmp).map(r=>[r.name,r.rank])) : null;
+  const total = snap.totalAmount || 1;
+
+  const labels = curRanks.map(r=>r.name);
+  const amounts = curRanks.map(r=>snap.coachAgg[r.name].amount);
+  const colors = curRanks.map((r,i)=> r.name===UNKNOWN_COACH ? "#8A7A6E" : REP_PALETTE[i % REP_PALETTE.length]);
+
+  if(coachBarChartRef) coachBarChartRef.destroy();
+  coachBarChartRef = new Chart(document.getElementById("coachBarChart"), {
+    type:"bar",
+    data:{labels, datasets:[{data:amounts, backgroundColor:colors, borderRadius:6, maxBarThickness:34}]},
+    options:{
+      indexAxis:"y", maintainAspectRatio:false,
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:(ctx)=>fmtAmount(ctx.parsed.x)}}
+      },
+      scales:{
+        x:{grid:{color:"#EEE0D6"}, ticks:{font:{family:"Vazirmatn"}, callback:v=>fmtNum(v)}},
+        y:{grid:{display:false}, ticks:{font:{family:"Vazirmatn", weight:"600"}}}
+      }
+    }
+  });
+
+  const listBox = document.getElementById("coachRankList");
+  listBox.innerHTML = curRanks.map(r=>{
+    const v = snap.coachAgg[r.name];
+    const pct = (v.amount/total*100).toFixed(1);
+    let arrow = `<span class="rank-arrow new">جدید</span>`;
+    if(prevRankMap && prevRankMap.has(r.name)){
+      const prevRank = prevRankMap.get(r.name);
+      if(prevRank > r.rank) arrow = `<span class="rank-arrow up">▲ ${prevRank-r.rank}</span>`;
+      else if(prevRank < r.rank) arrow = `<span class="rank-arrow down">▼ ${r.rank-prevRank}</span>`;
+      else arrow = `<span class="rank-arrow same">—</span>`;
+    } else if(!cmp){
+      arrow = "";
+    }
+    return `<div class="rank-row">
+      <span class="rank-num">${r.rank}</span>
+      <span class="rank-name">${r.name}</span>
+      ${arrow}
+      <span class="rank-detail">${fmtNum(v.count)} پرونده · ${pct}٪ · ${fmtAmount(v.amount)}</span>
+    </div>`;
+  }).join("");
+}
+
+/* ---------------- top 10 debtors ---------------- */
+function renderTopDebtors(snap){
+  const list = Object.entries(snap.people)
+    .filter(([,p])=>p.kind!=="red")
+    .sort((a,b)=>b[1].amount-a[1].amount)
+    .slice(0,10);
+  const body = document.getElementById("debtorsBody");
+  if(list.length===0){
+    body.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px;">داده‌ای یافت نشد</td></tr>`;
+    return;
+  }
+  body.innerHTML = list.map(([name,p],i)=>{
+    const badgeCls = p.kind==="red"?"bad":p.kind==="rep"?"warn":"good";
+    return `<tr>
+      <td>${i+1}</td>
+      <td>${name}</td>
+      <td>${fmtAmount(p.amount)}</td>
+      <td>${fmtNum(p.count)}</td>
+      <td><span class="badge ${badgeCls}">${p.statusName||"عادی"}</span> ${p.coach?(" · "+p.coach):""}</td>
+    </tr>`;
+  }).join("");
+}
+
+
+function renderCoachTable(snap){
+  const cmp = findComparisonSnapshot(COMPARE_MODE);
+  const head = document.getElementById("coachHead");
+  const body = document.getElementById("coachBody");
+  head.innerHTML = `<tr>
+    <th>کارشناس</th><th>تعداد پرونده</th><th>جمع مبلغ</th><th>میانگین هر پرونده</th>
+    <th>توزیع ریسک (تعداد قسط معوق)</th><th>نرخ وصول (${COMPARE_MODE==="prev"?"از آپلود قبلی":COMPARE_MODE==="week"?"هفته اخیر":"ماه اخیر"})</th>
+  </tr>`;
+
+  const coaches = Object.entries(snap.coachAgg).sort((a,b)=>b[1].amount-a[1].amount);
+  if(coaches.length===0){
+    body.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:30px;">هیچ کارشناسی در این فایل یافت نشد</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = coaches.map(([coach,v])=>{
+    const avg = v.count ? v.amount/v.count : 0;
+
+    const rb = v.riskBuckets || {1:0,2:0,3:0,4:0};
+    const riskHtml = `
+      <span class="risk-dot" style="background:#2F9E6E"></span>۱: ${rb[1]}
+      &nbsp;<span class="risk-dot" style="background:#0080C0"></span>۲: ${rb[2]}
+      &nbsp;<span class="risk-dot" style="background:#F0B400"></span>۳: ${rb[3]}
+      &nbsp;<span class="risk-dot" style="background:#E51A1A"></span>۴+: ${rb[4]}`;
+
+    let rateHtml = `<span class="badge pending">در حال جمع‌آوری داده</span>`;
+    if(cmp && cmp.coachAgg[coach]){
+      const prevTerms = new Set(cmp.coachAgg[coach].terms);
+      const stillOpen = v.terms.filter(t=>prevTerms.has(t)).length;
+      const resolved = cmp.coachAgg[coach].terms.length - stillOpen;
+      const rate = cmp.coachAgg[coach].terms.length ? (resolved/cmp.coachAgg[coach].terms.length*100) : 0;
+      const cls = rate>=30?"good":rate>=10?"warn":"bad";
+      rateHtml = `<span class="badge ${cls}">${rate.toFixed(0)}٪ (${resolved} از ${cmp.coachAgg[coach].terms.length})</span>`;
+    } else if(cmp){
+      rateHtml = `<span class="badge pending">کارشناس جدید در این بازه</span>`;
+    }
+
+    return `<tr${coach===UNKNOWN_COACH?' style="background:var(--red-soft)"':''}>
+      <td>${coach}${coach===UNKNOWN_COACH?' <span class="badge bad">نیازمند تخصیص</span>':''}</td>
+      <td>${fmtNum(v.count)}</td>
+      <td>${fmtAmount(v.amount)}</td>
+      <td>${fmtAmount(avg)}</td>
+      <td>${riskHtml}</td>
+      <td>${rateHtml}</td>
+    </tr>`;
+  }).join("");
+}
+
+function showConfirm(message, onYes){
+  const box = document.getElementById("confirmBox");
+  document.getElementById("confirmMsg").textContent = message;
+  box.classList.remove("hidden");
+  const yesBtn = document.getElementById("confirmYes");
+  const noBtn = document.getElementById("confirmNo");
+  const cleanup = ()=>{ box.classList.add("hidden"); yesBtn.onclick=null; noBtn.onclick=null; };
+  yesBtn.onclick = ()=>{ cleanup(); onYes(); };
+  noBtn.onclick = cleanup;
+}
+
+function clearAllHistory(){
+  showConfirm("همه‌ی عکس‌فوری‌های ذخیره‌شده روی سرور (برای همه‌ی کامپیوترها) برای همیشه پاک می‌شوند (پیشنهاد می‌شود قبلش پشتیبان بگیرید). ادامه می‌دهید؟", ()=>{
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(k && k.startsWith("wosool_snapshot:")) keys.push(k);
+    }
+    try{ RD.clear(); }catch(e){ showError(e.message); return; }
+    keys.forEach(k=>localStorage.removeItem(k));
+    ALL_SNAPSHOTS = [];
+    location.reload();
+  });
+}
+
+/* ---------------- quick PNG export ---------------- */
+function exportPng(){
+  if(typeof html2canvas === "undefined"){
+    showError("کتابخانه خروجی تصویر بارگذاری نشد. اتصال اینترنت را بررسی کنید.");
+    return;
+  }
+  const target = document.querySelector(".wrap");
+  html2canvas(target, {backgroundColor:"#FFF9F5", scale:2, useCORS:true}).then(canvas=>{
+    canvas.toBlob(blob=>{
+      saveFile("داشبورد-وصول-مطالبات-"+new Date().toISOString().slice(0,10)+".png", blob)
+        .catch(err=>showError("خطا در ذخیره تصویر: "+err.message));
+    });
+  }).catch(err=>showError("خطا در ساخت تصویر: "+err.message));
+}
+function showError(msg){ const b=document.getElementById("errorBox"); b.textContent=msg; b.style.display="block"; }
+function clearError(){ document.getElementById("errorBox").style.display="none"; }
+
+async function handleFile(file){
+  clearError();
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e)=>{
+    try{
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, {type:"array", cellDates:true});
+      const sheetName = wb.SheetNames.find(n=>n.trim()==="main_sheet_ebi");
+      if(!sheetName){
+        showError("شیت main_sheet_ebi در این فایل پیدا نشد.");
+        return;
+      }
+      if(typeof Chart === "undefined"){
+        showError("کتابخانه نمودار بارگذاری نشد. اتصال اینترنت را بررسی و صفحه را رفرش کنید.");
+        return;
+      }
+      const rows = loadEbiRows(wb.Sheets[sheetName]);
+      if(rows.length===0){
+        showError("هیچ رکورد معتبری (با term بزرگ‌تر از صفر) در شیت main_sheet_ebi پیدا نشد. لطفاً نام ستون‌ها (term, price_of_mounth, ...) را در فایل بررسی کنید.");
+        return;
+      }
+      CURRENT_ROWS = rows;
+      const snapshot = buildSnapshot(rows);
+      saveSnapshot(snapshot);
+      ALL_SNAPSHOTS = loadAllSnapshots();
+      render();
+    }catch(err){
+      showError("خطا در خواندن فایل: "+err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+const fileInput = document.getElementById("fileInput");
+document.getElementById("pickFileBtn").addEventListener("click", ()=>fileInput.click());
+document.getElementById("pickFileBtn2").addEventListener("click", ()=>fileInput.click());
+fileInput.addEventListener("change", e=>handleFile(e.target.files[0]));
+
+const uploadStage = document.getElementById("uploadStage");
+["dragenter","dragover"].forEach(evt=>uploadStage.addEventListener(evt,e=>{e.preventDefault();uploadStage.classList.add("drag");}));
+["dragleave","drop"].forEach(evt=>uploadStage.addEventListener(evt,e=>{e.preventDefault();uploadStage.classList.remove("drag");}));
+uploadStage.addEventListener("drop", e=>{ if(e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+document.getElementById("printBtn").addEventListener("click", ()=>window.print());
+document.getElementById("pngBtn").addEventListener("click", exportPng);
+document.getElementById("backupBtn").addEventListener("click", exportHistoryBackup);
+document.getElementById("clearHistoryBtn").addEventListener("click", clearAllHistory);
+const restoreInput = document.getElementById("restoreInput");
+document.getElementById("restoreBtn").addEventListener("click", ()=>restoreInput.click());
+restoreInput.addEventListener("change", e=>{ if(e.target.files[0]) importHistoryBackup(e.target.files[0]); });
+
+document.querySelectorAll(".compare-btn").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll(".compare-btn").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    COMPARE_MODE = btn.dataset.cmp;
+    if(ALL_SNAPSHOTS.length) render();
+  });
+});
+
+/* ---------------- init: load history on open ---------------- */
+(function init(){
+  try{
+    ALL_SNAPSHOTS = loadAllSnapshots();
+    if(ALL_SNAPSHOTS.length){
+      // we don't have raw rows for a snapshot loaded from storage (only aggregates),
+      // so due-date-based charts need the *current* file's rows; on a fresh page
+      // load without a new upload we still show every aggregate-based panel, and
+      // only ask for a re-upload for the two due-date trend charts.
+      document.getElementById("uploadStage").classList.add("hidden");
+      document.getElementById("dashStage").classList.remove("hidden");
+      const snap = ALL_SNAPSHOTS[ALL_SNAPSHOTS.length-1];
+      CURRENT_ROWS = [];
+      renderHero(snap);
+      renderHistoryChart();
+      renderPortfolio(snap);
+      renderNonRedStats(snap);
+      renderRedStats(snap);
+      renderPeriodChanges(snap);
+      renderCoachBarChart(snap);
+      renderCoachTable(snap);
+      renderTopDebtors(snap);
+      showReuploadPlaceholder("dueTrendChart");
+      showReuploadPlaceholder("redDueTrendChart");
+      const reportDate = new Date(snap.ts);
+      document.getElementById("reportMeta").innerHTML =
+        "آخرین گزارش: <strong>"+reportDate.toLocaleDateString("fa-IR")+"</strong>";
+    }
+  }catch(e){ /* no storage yet, show upload stage as-is */ }
+})();
+
+
+/* ---- D-113: باز شدن با خروجی یک پردازش سامانه ---- */
+(function(){
+  if(!RD.runId) return;
+  fetch(RD.base + "/wosool/runs/" + RD.runId + "/output", {headers:{Authorization:"Bearer " + RD.token}})
+    .then(r => { if(!r.ok) throw new Error("خروجی این پردازش پیدا نشد"); return r.blob(); })
+    .then(b => { RD.currentRun = Number(RD.runId); handleFile(new File([b], "output.xlsx")); })
+    .catch(e => showError(e.message));
+})();
+</script>
+</body>
+</html>

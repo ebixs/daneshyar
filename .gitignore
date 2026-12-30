@@ -1,0 +1,63 @@
+# ===== داده‌ی واقعی موسسه — هرگز روی GitHub نرود =====
+content/
+*.xlsx
+*.xls
+*.csv
+*.docx
+!backend/app/assets/forms/*.docx
+*.docm
+*.doc
+*.pdf
+
+# ===== رمزها و تنظیمات محلی =====
+.env
+.env.*
+*.key
+*.pem
+
+# ===== پشتیبان خودکار (D-126) =====
+last back up/
+
+# ===== دیتابیس محلی =====
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+
+# ===== پایتون =====
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+env/
+.pytest_cache/
+
+# ===== فرانت (React) =====
+node_modules/
+dist/
+build/
+
+# ===== سیستم‌عامل و ادیتور =====
+.DS_Store
+.vscode/
+.idea/
+*.zip
+
+# D-166: آدرس PostgreSQL (رمز دارد؛ هرگز در گیت نرود)
+backend/database_url.txt
+
+# بایگانی مدارک و تنظیمات محلی موسسه (مشخصات، لوگو، مهر)
+Mossese/
+_تنظیمات/
+
+# حالت توسعه (reload) فقط روی کامپیوتر برنامه‌نویس
+.dev
+
+# کلید امضای ورود (خودکار ساخته می‌شود؛ هرگز در گیت نرود)
+.secret_key
+backend/.secret_key

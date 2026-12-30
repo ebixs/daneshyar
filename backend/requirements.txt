@@ -1,0 +1,16 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+sqlalchemy>=2.0
+pydantic>=2.6
+# برای Production (PostgreSQL) این یکی هم لازم است:
+psycopg2-binary>=2.9
+# هش امن پسورد (app/security.py). passlib عمداً استفاده نمی‌شود: با bcrypt>=4.1 سازگار نیست (B1)
+bcrypt>=4.0
+
+# بارگذاری فایل (مدارک، فسخ‌نامه)، تولید Word قرارداد/فرم، ورود و خروجی اکسل
+python-multipart>=0.0.9
+python-docx>=1.1
+openpyxl>=3.1
+Pillow>=10.0  # مهر و امضای موسسه، عکس در فرم
+pandas>=2.0  # D-113: موتور وصول مطالبات
+pywin32>=306; sys_platform == "win32"  # D-117: تبدیل Word به PDF برای «مشاهده» با Word خود ویندوز
